@@ -2617,10 +2617,15 @@ it.effect("an issue opened after the workflow loaded starts one run, which can c
         // The first look only notes the time: what was there already starts nothing.
         yield* workflows.sweep;
         yield* TestClock.adjust("2 minutes");
+        // A poll while the server clock was ahead must not silence the next one.
+        yield* workflows.sweep;
+        yield* TestClock.setTime(30_000);
+        yield* TestClock.adjust("1 minute");
         // One the workflow turns down comes first, and does not hold back the one after it.
         forge.open.push({ ...issueAt("bad", "1970-01-01T00:00:30.000Z"), title: 5 } as never);
         forge.open.push(issueAt("2", "1970-01-01T00:01:00.000Z"));
         yield* workflows.sweep;
+        assert.lengthOf(yield* triaged(workflows), 1);
         yield* TestClock.adjust("2 minutes");
         yield* workflows.sweep;
         const [run, ...others] = yield* triaged(workflows);

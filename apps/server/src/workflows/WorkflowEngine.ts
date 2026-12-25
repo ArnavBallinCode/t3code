@@ -1,6 +1,7 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
 import * as EntityAddress from "effect/cluster/EntityAddress";
 import * as EntityId from "effect/cluster/EntityId";
@@ -536,6 +537,8 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   }).pipe(Effect.withSpan("Workflows.fireSchedules"));
 
   // Trackers and hosts count requests, and nothing here is in that much of a hurry.
+  // Poll intervals and time spent waiting for checks must survive wall-clock corrections.
+  const pollTime = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos) / 1_000_000);
   const lookedAt = new Map<string, number>();
   // Said once per engine: the same item is in every look until newer ones push it out.
   const turnedDown = new Set<string>();
@@ -587,6 +590,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
    */
   const fireOpened = Effect.gen(function* () {
     const now = yield* DateTime.now;
+    const at = yield* pollTime;
     for (const definition of latestDefinitions) {
       for (const trigger of definition.triggers) {
         if (trigger.kind !== "issues" && trigger.kind !== "pullRequests") continue;
@@ -597,10 +601,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           continue;
         }
         const last = lookedAt.get(id);
-        const at = DateTime.toEpochMillis(now);
         if (last !== undefined && at - last < Duration.toMillis(LOOK_EVERY)) continue;
         lookedAt.set(id, at);
-        const sinceMillis = millisOf(since) ?? at;
+        const sinceMillis = millisOf(since) ?? DateTime.toEpochMillis(now);
         const found =
           trigger.kind === "issues"
             ? forge.issues.listPage({
@@ -693,7 +696,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   const noChecksSince = new Map<string, number>();
   /** End each wait on a pull request that has got where the wait wanted it. */
   const fireWatches = Effect.gen(function* () {
-    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const now = yield* pollTime;
     for (const wait of yield* store.watches) {
       const watched = WorkflowStore.jsonValue(wait.watch_json ?? "null");
       // An agent's turn is watched by a fiber of its own, started again here after a reload.
