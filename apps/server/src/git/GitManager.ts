@@ -2277,15 +2277,15 @@ export const make = Effect.gen(function* () {
           { concurrency: "unbounded" },
         );
 
-  // A short tracking ref that still starts with "refs/remotes/" does not show where the remote's
-  // name ends, so the branch's own configuration names the remote branch.
+  // When a local ref shadows origin/topic, status prints remotes/origin/topic. A remote
+  // can itself start with either prefix, so read the actual branch from its merge ref.
   const readUpstreamBranchName = Effect.fn("readUpstreamBranchName")(function* (
     cwd: string,
     branch: string,
     upstreamRef: string,
     remoteName: string | null,
   ) {
-    const mergeRef = upstreamRef.startsWith("refs/remotes/")
+    const mergeRef = /^(?:refs\/)?remotes\//.test(upstreamRef)
       ? yield* readConfigValueNullable(cwd, `branch.${branch}.merge`)
       : null;
     return mergeRef?.startsWith("refs/heads/")

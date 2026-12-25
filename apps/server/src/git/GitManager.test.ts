@@ -3108,6 +3108,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const remoteDir = yield* createBareRemote();
         yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
         yield* runGit(repoDir, ["push", "-u", "origin", "develop"]);
+        // A local branch with the tracking ref's name makes status print remotes/origin/develop.
+        yield* runGit(repoDir, ["branch", "origin/develop"]);
         const readRemoteDevelop = runGit(repoDir, [
           "ls-remote",
           "origin",
