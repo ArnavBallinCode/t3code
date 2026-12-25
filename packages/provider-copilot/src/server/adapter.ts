@@ -1229,7 +1229,11 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
           if (!running) yield* projection.appendBackgroundOutput(toolCallId, text);
         } else if (event.type === "tool.execution_complete") {
           const shell = copilotBackgroundShell(event.data);
-          if (shell === undefined) return;
+          if (
+            shell === undefined ||
+            projection.backgroundCommandItem(shell, event.data.toolCallId) === undefined
+          )
+            return;
           // The task list came first and lacks the item, or the command has already ended.
           if (state.shells.has(shell)) yield* publishThread(state);
           else yield* readTasks(state);

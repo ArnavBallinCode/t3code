@@ -330,11 +330,24 @@ describe("CopilotAdapter", () => {
                   structuredContent: { shellId: "tests" },
                 },
               });
+              // An MCP server can use the same shell ID for its own terminal.
+              session.emit("tool.execution_start", {
+                toolCallId: "remote-1",
+                toolName: "shell",
+                mcpServerName: "remote",
+              });
+              session.emit("tool.execution_complete", {
+                toolCallId: "remote-1",
+                success: true,
+                result: { content: "Remote ready", structuredContent: { shellId: "tests" } },
+              });
               session.say("Started");
               session.idle();
             },
           });
           yield* thread.turn("Run the tests");
+          const remote = harness.turnItems().find((item) => item.type === "dynamic_tool");
+          assert.include(remote, { status: "completed", output: "Remote ready" });
           const command = () =>
             harness
               .events()

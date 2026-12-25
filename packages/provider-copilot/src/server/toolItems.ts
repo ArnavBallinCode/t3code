@@ -26,7 +26,8 @@ const WEB_TOOLS = new Set(["web_fetch", "web_search"]);
 const HIDDEN_TOOLS = new Set(["ask_user", "exit_plan_mode", "report_intent", "task_complete"]);
 const PLAN_FILE = /[\\/]session-state[\\/][^\\/]+[\\/]plan\.md$/u;
 
-const isShellTool = (toolName: string) => SHELL_TOOLS.has(toolName);
+export const isCopilotShellTool = (start: ToolStart) =>
+  start.mcpServerName === undefined && SHELL_TOOLS.has(start.toolName);
 
 const record = (value: unknown): Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -161,7 +162,7 @@ export function copilotToolItem(
           }),
     };
   }
-  if (isShellTool(start.toolName)) {
+  if (isCopilotShellTool(start)) {
     const truncated = truncatedOutput(tool);
     const output = truncated?.output ?? withoutShellMarkers(text);
     const description = nonBlank(args.description);

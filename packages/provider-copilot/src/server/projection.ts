@@ -26,6 +26,7 @@ import {
   copilotSavedImages,
   copilotToolFailed,
   copilotToolItem,
+  isCopilotShellTool,
   type CopilotItemBase,
   type CopilotToolCall,
 } from "./toolItems.ts";
@@ -382,7 +383,8 @@ export function makeCopilotProjection(options: {
     if (tool === undefined) return;
     lane.tools.delete(complete.toolCallId);
     lane.finishedTools.add(complete.toolCallId);
-    const shell = copilotBackgroundShell(complete);
+    // MCP tools can return arbitrary structured content, including their own shellId.
+    const shell = isCopilotShellTool(tool.start) ? copilotBackgroundShell(complete) : undefined;
     if (shell !== undefined) {
       backgroundCommands.set(shell, { lane, tool });
       return;
@@ -393,7 +395,11 @@ export function makeCopilotProjection(options: {
   });
 
   /** The item of the call that started a shell, while its command is still running. */
-  const backgroundCommandItem = (shell: string) => backgroundCommands.get(shell)?.tool.nativeItemId;
+  const backgroundCommandItem = (shell: string, toolCallId?: string) => {
+    const tool = backgroundCommands.get(shell)?.tool;
+    if (toolCallId !== undefined && tool?.start.toolCallId !== toolCallId) return undefined;
+    return tool?.nativeItemId;
+  };
 
   const appendBackgroundOutput = Effect.fnUntraced(function* (toolCallId: string, chunk: string) {
     for (const { lane, tool } of backgroundCommands.values()) {
