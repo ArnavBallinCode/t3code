@@ -643,6 +643,29 @@ describe("DesktopUpdates", () => {
     }),
   );
 
+  it.effect("allows checks and a retry after a malformed download completion", () => {
+    const version = "1.2.4";
+    const harness = makeHarness({
+      downloadUpdate: Effect.sync(() =>
+        harness.emit("update-downloaded", harness.downloadCount() === 1 ? {} : { version }),
+      ),
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* nextPublishedState(() => harness.emit("update-available", { version }));
+
+        const failed = yield* updates.download;
+        assert.isTrue((yield* updates.check("poll")).checked);
+        assert.isFalse(failed.completed);
+        assert.isTrue(failed.state.canRetry);
+        assert.equal(failed.state.errorContext, "download");
+        assert.equal((yield* updates.download).state.downloadedVersion, version);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("restores download state and permits retry after interruption", () =>
     Effect.gen(function* () {
       const actionStarted = yield* Deferred.make<void>();

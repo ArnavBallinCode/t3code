@@ -869,6 +869,10 @@ export const make = Effect.gen(function* () {
       );
       yield* logUpdaterInfo("downloading update");
       yield* electronUpdater.downloadUpdate;
+      // The transfer can resolve even when its update-downloaded event failed.
+      if ((yield* Ref.get(updateStateRef)).errorContext === "download") {
+        return { accepted: true, completed: false };
+      }
       // A later launch can let electron-updater validate and reuse its completed cache entry.
       yield* updateDownloadAttempts(attemptPath, state.availableVersion, "complete");
       return { accepted: true, completed: true };
@@ -1560,10 +1564,16 @@ export const make = Effect.gen(function* () {
           return Effect.void;
         }
         const error = new DesktopUpdateEventHandlingError({ event: "update-downloaded", cause });
-        return logUpdaterWarning(error.message, {
-          errorTag: error._tag,
-          cause: describeUpdateErrorCause(error.cause),
-          event: error.event,
+        return Effect.gen(function* () {
+          const state = yield* Ref.get(updateStateRef);
+          if (state.status === "downloading") {
+            yield* setState(reduceDesktopUpdateStateOnDownloadFailure(state, error.message));
+          }
+          yield* logUpdaterWarning(error.message, {
+            errorTag: error._tag,
+            cause: describeUpdateErrorCause(error.cause),
+            event: error.event,
+          });
         });
       }),
     );
